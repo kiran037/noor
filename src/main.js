@@ -20,6 +20,7 @@ import { MusicController } from './components/musicController.js';
 import { initTransitions } from './components/transitions.js';
 import { createMoodState, sampleMood } from './scenes/moodTimeline.js';
 import { initOpeningScene } from './scenes/openingScene.js';
+import { initLoadingScreen } from './components/loadingScreen.js';
 import { buildGardenWorld } from './scenes/gardenScene.js';
 import { initPhotoLightbox } from './scenes/sunsetScene.js';
 import { initLetterAndFinale } from './scenes/finaleScene.js';
@@ -112,6 +113,19 @@ class ProjectNoorApp {
   }
 
   async init() {
+    // Show the romantic loading screen immediately on first frame
+    this.loadingScreen = initLoadingScreen();
+
+    const progressState = { scene: 0, photos: 0, audio: 0, fonts: 0 };
+    const syncProgress = () => {
+      const total =
+        progressState.scene * 0.44 +
+        progressState.photos * 0.44 +
+        progressState.audio * 0.08 +
+        progressState.fonts * 0.04;
+      this.loadingScreen.setProgress(total);
+    };
+
     try {
       // Optional deep-link chapter preview (?view=garden|sunrise|memories|letter|finale|tulips)
       const viewParam = new URLSearchParams(window.location.search).get('view');
@@ -127,7 +141,44 @@ class ProjectNoorApp {
       const isDeepLink = Boolean(viewParam && viewAnchors[viewParam] !== undefined);
       const initialProgress = isDeepLink ? viewAnchors[viewParam] : 0;
 
-      // Show the "hey babe" welcome screen immediately with no introductory loader
+      // Initialise audio controller & start preloading soundtrack immediately
+      this._setupAudio();
+      const audioReadyPromise = this.music
+        .prepare(3500)
+        .catch(() => false)
+        .finally(() => {
+          progressState.audio = 1;
+          syncProgress();
+        });
+
+      // Start loading all gallery photographs in parallel with real per-photo progress
+      const photoGalleryPromise = createPhotoGallery(
+        NOOR_CONFIG.photos,
+        this.viewport.isMobile,
+        (done, total) => {
+          progressState.photos = total > 0 ? done / total : 1;
+          syncProgress();
+        }
+      ).catch((err) => {
+        console.error('[NOOR] Photo gallery load error:', err);
+        progressState.photos = 1;
+        syncProgress();
+        return null;
+      });
+
+      // Wait for editorial fonts (bounded so offline networks never stall entry)
+      const fontsReadyPromise = document.fonts?.ready
+        ? Promise.race([
+            document.fonts.ready.catch(() => {}),
+            new Promise((resolve) => setTimeout(resolve, 2500)),
+          ])
+        : Promise.resolve();
+      fontsReadyPromise.finally(() => {
+        progressState.fonts = 1;
+        syncProgress();
+      });
+
+      // Prepare opening screen controller behind the loading veil
       this.opening = initOpeningScene({
         config: NOOR_CONFIG,
         isReady: () => this._gardenReady,
@@ -139,6 +190,7 @@ class ProjectNoorApp {
           this.hudTop?.setAttribute('aria-hidden', 'false');
           this.chapterNav?.classList.add('is-visible');
           this.scrollCue?.classList.add('is-visible');
+          // Start music directly inside the "Next" click user gesture
           this.music.play(NOOR_CONFIG.audio.fadeInDuration);
 
           // Gentle welcoming camera dolly forward through the garden arch
@@ -149,17 +201,8 @@ class ProjectNoorApp {
           });
         },
       });
-      if (!isDeepLink) {
-        this.opening.startReveal();
-      }
 
-      // Start loading photographs in the background so they don't block the opening view
-      const photoGalleryPromise = createPhotoGallery(
-        NOOR_CONFIG.photos,
-        this.viewport.isMobile
-      );
-
-      // Yield a frame so the welcome screen paints immediately before heavy 3D setup
+      // Yield a frame so the romantic loading screen paints cleanly before heavy 3D setup
       await new Promise((r) => requestAnimationFrame(r));
 
       this._setupRenderer();
@@ -168,6 +211,11 @@ class ProjectNoorApp {
       const glowTex = createSoftGlowTexture(128);
       this.skySystem = createSkySystem(this.quality, glowTex);
       this.scene.add(this.skySystem.group);
+      progressState.scene = 0.32;
+      syncProgress();
+
+      // Yield one frame so progress bar stays visibly responsive while building the meadow
+      await new Promise((r) => requestAnimationFrame(r));
 
       this.garden = buildGardenWorld({
         quality: this.quality,
@@ -189,34 +237,34 @@ class ProjectNoorApp {
 
       this.particles = createParticleSystem(this.quality, glowTex);
       this.scene.add(this.particles.group);
+      progressState.scene = 0.78;
+      syncProgress();
 
       this.cameraController = createCameraController(
         this.camera,
         this.viewport.isMobile
       );
       this._setupPostProcessing();
-      this._setupAudio();
       this._setupUI();
       this._setupEvents();
       this._setupScrollEngine();
+      progressState.scene = 0.92;
+      syncProgress();
 
-      // Attach loaded photographs once ready (wait up front only for deep-linked views)
-      const attachPhotos = (gallery) => {
+      // Wait for all essential assets (photographs, audio preload, fonts) before revealing
+      const [gallery] = await Promise.all([
+        photoGalleryPromise,
+        audioReadyPromise,
+        fontsReadyPromise,
+      ]);
+
+      if (gallery) {
         this.photoGallery = gallery;
         this.loadedPhotos.push(...gallery.loadedPhotos);
         this.scene.add(gallery.group);
-        gallery.update(this.elapsed, 1.0, this.scrollProgress, null);
-      };
-
-      if (isDeepLink) {
-        attachPhotos(await photoGalleryPromise);
-      } else {
-        photoGalleryPromise
-          .then((gallery) => attachPhotos(gallery))
-          .catch((err) => console.error('[NOOR] Photo gallery load error:', err));
       }
 
-      // Apply initial mood immediately before first visible frame
+      // Apply initial mood & render one full warm frame before fading the loader
       sampleMood(initialProgress, this.mood);
       this._applyMoodToLights();
       this.skySystem.update(0, this.mood);
@@ -230,6 +278,9 @@ class ProjectNoorApp {
       );
       this.photoGallery?.update(0, 1.0, initialProgress, null);
       this.renderer.render(this.scene, this.camera);
+
+      progressState.scene = 1;
+      syncProgress();
 
       // Jump straight to chapter when deep-linked
       if (isDeepLink) {
@@ -248,10 +299,21 @@ class ProjectNoorApp {
       this._gardenReady = true;
       this._resolveGardenReady?.();
       this._animate();
+
+      // Smoothly transition from romantic loader into the "hey babe" welcome screen
+      const loaderDone = this.loadingScreen.complete();
+      if (!isDeepLink) {
+        setTimeout(() => {
+          this.opening.startReveal();
+        }, 420);
+      }
+      await loaderDone;
     } catch (err) {
       console.error('[NOOR] Initialization error:', err);
       this._gardenReady = true;
       this._resolveGardenReady?.();
+      await this.loadingScreen.complete();
+      this.opening?.startReveal();
     }
   }
 

@@ -67,7 +67,7 @@ function createPhotoTexture(img, targetW = 768, targetH = 920) {
   return tex;
 }
 
-export async function createPhotoGallery(photoConfig, isMobile = false) {
+export async function createPhotoGallery(photoConfig, isMobile = false, onProgress = null) {
   const group = new THREE.Group();
   group.name = 'photoGallery';
 
@@ -90,9 +90,15 @@ export async function createPhotoGallery(photoConfig, isMobile = false) {
     caption: photoConfig.captions?.[name] || '',
   }));
 
+  const totalUrls = urls.length;
+  let completedCount = 0;
+  onProgress?.(0, totalUrls);
+
   const results = await Promise.all(
     urls.map(async (item) => {
       const img = await loadImageIfExists(item.url);
+      completedCount += 1;
+      onProgress?.(completedCount, totalUrls);
       return img ? { ...item, img } : null;
     })
   );
