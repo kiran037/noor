@@ -79,9 +79,6 @@ const CinematicGradeShader = {
 class ProjectNoorApp {
   constructor() {
     this.canvas = document.getElementById('noor-canvas');
-    this.loader = document.getElementById('loader');
-    this.loaderBar = document.getElementById('loader-bar');
-    this.loaderStatus = document.getElementById('loader-status');
     this.hudTop = document.getElementById('hud-top');
     this.chapterNav = document.getElementById('chapter-nav');
     this.scrollCue = document.getElementById('scroll-cue');
@@ -89,6 +86,13 @@ class ProjectNoorApp {
     this.viewport = getViewportInfo();
     this.quality = getQualitySettings();
     this.hasEntered = false;
+    this._gardenReady = false;
+    this._resolveGardenReady = null;
+    this._gardenReadyPromise = new Promise((resolve) => {
+      this._resolveGardenReady = resolve;
+    });
+    this.loadedPhotos = [];
+    this.photoGallery = null;
     this.scrollProgress = 0;
     this.targetScrollProgress = 0;
     this.openingDrift = 0;
@@ -107,23 +111,63 @@ class ProjectNoorApp {
     this.init();
   }
 
-  _setProgress(pct, label) {
-    if (this.loaderBar) this.loaderBar.style.width = `${pct}%`;
-    if (this.loaderStatus && label) this.loaderStatus.textContent = label;
-  }
-
   async init() {
     try {
-      this._setProgress(18, 'Setting the golden light…');
+      // Optional deep-link chapter preview (?view=garden|sunrise|memories|letter|finale|tulips)
+      const viewParam = new URLSearchParams(window.location.search).get('view');
+      const viewAnchors = {
+        dawn: 0.0,
+        garden: 0.19,
+        tulips: 0.25,
+        sunrise: 0.43,
+        memories: 0.63,
+        letter: 0.775,
+        finale: 0.96,
+      };
+      const isDeepLink = Boolean(viewParam && viewAnchors[viewParam] !== undefined);
+      const initialProgress = isDeepLink ? viewAnchors[viewParam] : 0;
+
+      // Show the "hey babe" welcome screen immediately with no introductory loader
+      this.opening = initOpeningScene({
+        config: NOOR_CONFIG,
+        isReady: () => this._gardenReady,
+        waitUntilReady: () => this._gardenReadyPromise,
+        onEnter: () => {
+          this.hasEntered = true;
+          document.body.classList.remove('locked');
+          this.hudTop?.classList.add('is-visible');
+          this.hudTop?.setAttribute('aria-hidden', 'false');
+          this.chapterNav?.classList.add('is-visible');
+          this.scrollCue?.classList.add('is-visible');
+          this.music.play(NOOR_CONFIG.audio.fadeInDuration);
+
+          // Gentle welcoming camera dolly forward through the garden arch
+          gsap.to(this, {
+            openingDrift: 1.0,
+            duration: 3.2,
+            ease: 'power2.out',
+          });
+        },
+      });
+      if (!isDeepLink) {
+        this.opening.startReveal();
+      }
+
+      // Start loading photographs in the background so they don't block the opening view
+      const photoGalleryPromise = createPhotoGallery(
+        NOOR_CONFIG.photos,
+        this.viewport.isMobile
+      );
+
+      // Yield a frame so the welcome screen paints immediately before heavy 3D setup
+      await new Promise((r) => requestAnimationFrame(r));
+
       this._setupRenderer();
       this._setupSceneAndLights();
 
       const glowTex = createSoftGlowTexture(128);
       this.skySystem = createSkySystem(this.quality, glowTex);
       this.scene.add(this.skySystem.group);
-
-      this._setProgress(42, 'Planting the meadow…');
-      await new Promise((r) => requestAnimationFrame(r));
 
       this.garden = buildGardenWorld({
         quality: this.quality,
@@ -143,16 +187,8 @@ class ProjectNoorApp {
         this.garden.butterflies.group
       );
 
-      this._setProgress(64, 'Gathering floating petals…');
       this.particles = createParticleSystem(this.quality, glowTex);
       this.scene.add(this.particles.group);
-
-      this._setProgress(78, 'Developing your photographs…');
-      this.photoGallery = await createPhotoGallery(
-        NOOR_CONFIG.photos,
-        this.viewport.isMobile
-      );
-      this.scene.add(this.photoGallery.group);
 
       this.cameraController = createCameraController(
         this.camera,
@@ -164,23 +200,21 @@ class ProjectNoorApp {
       this._setupEvents();
       this._setupScrollEngine();
 
-      this._setProgress(100, 'Welcome');
-
-      // Optional deep-link chapter preview (?view=garden|sunrise|memories|letter|finale|tulips)
-      const viewParam = new URLSearchParams(window.location.search).get('view');
-      const viewAnchors = {
-        dawn: 0.0,
-        garden: 0.19,
-        tulips: 0.25,
-        sunrise: 0.43,
-        memories: 0.63,
-        letter: 0.775,
-        finale: 0.96,
+      // Attach loaded photographs once ready (wait up front only for deep-linked views)
+      const attachPhotos = (gallery) => {
+        this.photoGallery = gallery;
+        this.loadedPhotos.push(...gallery.loadedPhotos);
+        this.scene.add(gallery.group);
+        gallery.update(this.elapsed, 1.0, this.scrollProgress, null);
       };
-      const initialProgress =
-        viewParam && viewAnchors[viewParam] !== undefined
-          ? viewAnchors[viewParam]
-          : 0;
+
+      if (isDeepLink) {
+        attachPhotos(await photoGalleryPromise);
+      } else {
+        photoGalleryPromise
+          .then((gallery) => attachPhotos(gallery))
+          .catch((err) => console.error('[NOOR] Photo gallery load error:', err));
+      }
 
       // Apply initial mood immediately before first visible frame
       sampleMood(initialProgress, this.mood);
@@ -194,36 +228,30 @@ class ProjectNoorApp {
         0,
         true
       );
-      this.photoGallery.update(0, 1.0, initialProgress, null);
+      this.photoGallery?.update(0, 1.0, initialProgress, null);
       this.renderer.render(this.scene, this.camera);
 
-      // Reveal opening sequence gracefully (or jump straight to chapter when deep-linked)
-      if (viewParam && viewAnchors[viewParam] !== undefined) {
+      // Jump straight to chapter when deep-linked
+      if (isDeepLink) {
         this.hasEntered = true;
         this.scrollProgress = initialProgress;
         this.targetScrollProgress = initialProgress;
         document.body.classList.remove('locked');
-        this.loader?.classList.add('is-done');
         const veil = document.getElementById('opening-overlay');
         if (veil) veil.classList.add('is-hidden');
         this.hudTop?.classList.add('is-visible');
         this.chapterNav?.classList.add('is-visible');
         this.transitions.update(initialProgress, true);
         this.letterAndFinale.updateVisibility(initialProgress);
-      } else {
-        setTimeout(() => {
-          this.loader?.classList.add('is-done');
-          this.opening.startReveal();
-        }, 360);
       }
 
+      this._gardenReady = true;
+      this._resolveGardenReady?.();
       this._animate();
     } catch (err) {
       console.error('[NOOR] Initialization error:', err);
-      this._setProgress(100, 'Opening view…');
-      setTimeout(() => {
-        this.loader?.classList.add('is-done');
-      }, 600);
+      this._gardenReady = true;
+      this._resolveGardenReady?.();
     }
   }
 
@@ -354,7 +382,7 @@ class ProjectNoorApp {
   }
 
   _setupUI() {
-    this.lightbox = initPhotoLightbox(this.photoGallery.loadedPhotos);
+    this.lightbox = initPhotoLightbox(this.loadedPhotos);
 
     this.transitions = initTransitions({
       chapters: NOOR_CONFIG.chapters,
@@ -364,26 +392,6 @@ class ProjectNoorApp {
     this.letterAndFinale = initLetterAndFinale({
       config: NOOR_CONFIG,
       onRestart: () => this.jumpToProgress(0.02),
-    });
-
-    this.opening = initOpeningScene({
-      config: NOOR_CONFIG,
-      onEnter: () => {
-        this.hasEntered = true;
-        document.body.classList.remove('locked');
-        this.hudTop?.classList.add('is-visible');
-        this.hudTop?.setAttribute('aria-hidden', 'false');
-        this.chapterNav?.classList.add('is-visible');
-        this.scrollCue?.classList.add('is-visible');
-        this.music.play(NOOR_CONFIG.audio.fadeInDuration);
-
-        // Gentle welcoming camera dolly forward through the garden arch
-        gsap.to(this, {
-          openingDrift: 1.0,
-          duration: 3.2,
-          ease: 'power2.out',
-        });
-      },
     });
   }
 
@@ -471,7 +479,7 @@ class ProjectNoorApp {
   }
 
   _updateRaycastHover() {
-    if (!this.hasEntered || this.lightbox.isOpen) {
+    if (!this.hasEntered || this.lightbox?.isOpen || !this.garden?.flowerSystem) {
       this.hoveredMemory = null;
       this.hoveredFrame = null;
       this.canvas.classList.remove('is-pointer');
@@ -498,9 +506,9 @@ class ProjectNoorApp {
       : null;
 
     // Check visible 3D Photo Frames
-    const visiblePhotoTargets = this.photoGallery.hitTargets.filter(
-      (m) => m.parent?.visible
-    );
+    const visiblePhotoTargets = this.photoGallery
+      ? this.photoGallery.hitTargets.filter((m) => m.parent?.visible)
+      : [];
     const photoHits = visiblePhotoTargets.length
       ? this.raycaster.intersectObjects(visiblePhotoTargets, false)
       : [];
@@ -515,12 +523,13 @@ class ProjectNoorApp {
   }
 
   _handleCanvasInteract() {
+    if (!this.garden?.flowerSystem) return;
     this.raycaster.setFromCamera(this.pointerNDC, this.camera);
 
     // Priority 1: Photo Frames -> smooth full-screen lightbox
-    const visiblePhotoTargets = this.photoGallery.hitTargets.filter(
-      (m) => m.parent?.visible
-    );
+    const visiblePhotoTargets = this.photoGallery
+      ? this.photoGallery.hitTargets.filter((m) => m.parent?.visible)
+      : [];
     if (visiblePhotoTargets.length) {
       const pHits = this.raycaster.intersectObjects(visiblePhotoTargets, false);
       if (pHits.length) {
@@ -607,7 +616,7 @@ class ProjectNoorApp {
       this.mood.fireflyVis,
       this.cursorWorld
     );
-    this.photoGallery.update(
+    this.photoGallery?.update(
       this.elapsed,
       dt,
       this.scrollProgress,

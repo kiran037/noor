@@ -6,7 +6,7 @@ import { gsap } from 'gsap';
  * Smoothly unlocks the garden journey & starts background music on click.
  */
 
-export function initOpeningScene({ config, onEnter }) {
+export function initOpeningScene({ config, isReady, waitUntilReady, onEnter }) {
   const veil = document.getElementById('opening-overlay');
   const titleMark = document.getElementById('opening-title');
   const enterBtn = document.getElementById('enter-btn');
@@ -22,7 +22,7 @@ export function initOpeningScene({ config, onEnter }) {
   let entered = false;
 
   function startReveal() {
-    const tl = gsap.timeline({ delay: 0.2 });
+    const tl = gsap.timeline({ delay: 0.12 });
     tl.to(veil, {
       background:
         'radial-gradient(circle at 50% 48%, rgba(20, 14, 24, 0.34) 0%, rgba(16, 12, 22, 0.22) 70%, rgba(16, 12, 22, 0.42) 100%)',
@@ -32,18 +32,31 @@ export function initOpeningScene({ config, onEnter }) {
       .to(
         titleMark,
         { opacity: 1, y: 0, duration: 1.4, ease: 'power3.out' },
-        0.3
+        0.15
       )
       .to(
         enterBtn,
         { opacity: 1, y: 0, duration: 1.1, ease: 'power3.out' },
-        1.1
+        0.85
       );
   }
 
-  enterBtn.addEventListener('click', () => {
+  enterBtn.addEventListener('click', async () => {
     if (entered) return;
     entered = true;
+
+    // Only show a subtle spinner if the 3D garden is genuinely still initializing
+    if (typeof waitUntilReady === 'function' && (!isReady || !isReady())) {
+      enterBtn.classList.add('is-loading');
+      enterBtn.setAttribute('aria-busy', 'true');
+      try {
+        await waitUntilReady();
+      } finally {
+        enterBtn.classList.remove('is-loading');
+        enterBtn.removeAttribute('aria-busy');
+      }
+    }
+
     onEnter?.();
 
     const exitTl = gsap.timeline();
