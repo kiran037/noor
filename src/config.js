@@ -59,9 +59,9 @@ export const NOOR_CONFIG = {
     },
     {
       id: 'finale',
-      label: 'Guarvi',
+      label: 'Gaurvi',
       eyebrow: '',
-      heading: 'Guarvi',
+      heading: 'Gaurvi',
       caption: 'I love you.',
       restartLabel: 'Walk the garden again',
     },
