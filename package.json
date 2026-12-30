@@ -1,0 +1,20 @@
+{
+  "name": "project-noor",
+  "private": true,
+  "version": "1.0.0",
+  "description": "NOOR — A cinematic 3D romantic garden experience built with Three.js, GSAP, Lenis, and Vite.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "gsap": "^3.12.7",
+    "lenis": "^1.1.20",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.11"
+  }
+}

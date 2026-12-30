@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>hey babe</title>
+    <meta
+      name="description"
+      content="An interactive cinematic 3D botanical garden dedicated to someone special."
+    />
+    <meta name="theme-color" content="#1e1923" />
+
+    <!-- Editorial serif + clean modern sans + intimate handwritten script -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;500;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Plus+Jakarta+Sans:wght@300;400;500&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <!-- Fixed Fullscreen 3D Canvas -->
+    <canvas id="noor-canvas" aria-label="Interactive 3D flower garden"></canvas>
+
+    <!-- Minimal Loading Screen with Real Progress -->
+    <div id="loader" role="status" aria-live="polite">
+      <div class="loader-inner">
+        <div class="loader-track">
+          <div id="loader-bar"></div>
+        </div>
+        <span id="loader-status">Preparing the garden…</span>
+      </div>
+    </div>
+
+    <!-- Opening Cinematic Veil -->
+    <section id="opening-overlay" aria-label="Welcome">
+      <div class="opening-content">
+        <h1 id="opening-title" class="opening-title">hey babe</h1>
+        <button id="enter-btn" class="hairline-btn" type="button">
+          <span class="btn-text">Next</span>
+          <span class="btn-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Minimal Persistent Top HUD -->
+    <header id="hud-top" class="hud-top" aria-hidden="true">
+      <div class="hud-actions">
+        <div class="music-control" id="music-control">
+          <button
+            id="music-toggle"
+            class="music-btn"
+            type="button"
+            aria-label="Play or pause background music"
+            aria-pressed="false"
+          >
+            <span class="eq-bars" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </span>
+            <span id="music-label" class="music-label">Sound</span>
+          </button>
+          <div class="volume-drawer">
+            <input
+              id="music-volume"
+              type="range"
+              min="0"
+              max="1"
+              step="0.02"
+              value="0.42"
+              aria-label="Background music volume"
+            />
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Subtle Vertical Chapter Navigation Dots -->
+    <nav id="chapter-nav" class="chapter-nav" aria-label="Garden chapters"></nav>
+
+    <!-- Minimal Editorial Narrative Whisper -->
+    <aside id="chapter-whisper" class="chapter-whisper" aria-live="polite">
+      <span id="chapter-eyebrow" class="whisper-eyebrow"></span>
+      <h2 id="chapter-heading" class="whisper-heading"></h2>
+      <p id="chapter-caption" class="whisper-caption"></p>
+    </aside>
+
+    <!-- Quiet Bottom Scroll Cue -->
+    <div id="scroll-cue" class="scroll-cue" aria-hidden="true">
+      <span class="scroll-cue-text">Scroll slowly</span>
+      <span class="scroll-cue-line"></span>
+    </div>
+
+    <!-- Memory Flower Note Toast -->
+    <div id="memory-toast" class="memory-toast" role="dialog" aria-hidden="true">
+      <button id="memory-toast-close" class="memory-close" type="button" aria-label="Close note">
+        ×
+      </button>
+      <span id="memory-toast-title" class="memory-title"></span>
+      <p id="memory-toast-text" class="memory-text"></p>
+    </div>
+
+    <!-- Quiet Bench Handwritten Love Letter -->
+    <article id="letter-card" class="letter-card" aria-label="A personal note">
+      <div class="letter-paper">
+        <p id="letter-salutation" class="letter-salutation"></p>
+        <div id="letter-body" class="letter-body"></div>
+        <div class="letter-closing">
+          <span id="letter-signoff" class="letter-signoff"></span>
+          <span id="letter-signature" class="letter-signature"></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- Golden Hour Finale Overlay -->
+    <section id="finale-overlay" class="finale-overlay" aria-label="Closing message">
+      <h2 id="finale-heading" class="finale-heading"></h2>
+      <p id="finale-sub" class="finale-sub"></p>
+      <button id="restart-btn" class="hairline-btn" type="button"></button>
+    </section>
+
+    <!-- Full-Screen Photo Lightbox -->
+    <div id="photo-lightbox" class="photo-lightbox" role="dialog" aria-modal="true" aria-hidden="true">
+      <button id="lightbox-close" class="lightbox-close" type="button" aria-label="Close photograph">
+        ×
+      </button>
+      <button id="lightbox-prev" class="lightbox-nav lightbox-prev" type="button" aria-label="Previous photograph">
+        ‹
+      </button>
+      <figure class="lightbox-figure">
+        <div class="lightbox-frame">
+          <img id="lightbox-img" src="" alt="" />
+        </div>
+        <figcaption class="lightbox-meta">
+          <span id="lightbox-caption" class="lightbox-caption"></span>
+          <span id="lightbox-counter" class="lightbox-counter"></span>
+        </figcaption>
+      </figure>
+      <button id="lightbox-next" class="lightbox-nav lightbox-next" type="button" aria-label="Next photograph">
+        ›
+      </button>
+    </div>
+
+    <!-- Seamless Scroll Journey Spacer (drives camera splines & moods) -->
+    <main id="scroll-track" aria-hidden="true"></main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
